@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>LAER · Live Objection Coach (Demo)</title>
+<style>
+  :root {
+    --bg: #0b0d12;
+    --panel: #12151c;
+    --panel-2: #181c25;
+    --line: #262b37;
+    --text: #e8eaf0;
+    --muted: #8a91a3;
+    --accent: #7c5cff;
+    --accent-2: #22c3a6;
+    --warn: #ffb547;
+    --danger: #ff5d6c;
+    --rep: #4ea1ff;
+    --prospect: #ff8a5b;
+
+    --chat-bg: #ffffff;
+    --chat-text: #1d1c1d;
+    --chat-muted: #616061;
+    --chat-line: #e8e8e8;
+    --chat-side: #3f0e40;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ---------- Top bar ---------- */
+  .topbar {
+    display: flex; align-items: center; gap: 16px;
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--line);
+    background: var(--panel);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: .02em; }
+  .logo {
+    width: 30px; height: 30px; border-radius: 8px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    display: grid; place-items: center; font-size: 13px; font-weight: 800; color: #fff;
+  }
+  .brand small { display: block; font-weight: 500; color: var(--muted); font-size: 12px; letter-spacing: 0; }
+  .spacer { flex: 1; }
+  .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  select, button {
+    font: inherit; font-size: 13px;
+    background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--line); border-radius: 8px;
+    padding: 7px 12px; cursor: pointer;
+  }
+  button:hover, select:hover { border-color: #3a4152; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.primary:hover { filter: brightness(1.08); }
+
+  /* ---------- Layout ---------- */
+  main {
+    flex: 1; min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(380px, 1fr);
+    gap: 16px; padding: 16px;
+  }
+  @media (max-width: 960px) {
+    main { grid-template-columns: 1fr; }
+  }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+  }
+  .card-head {
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px 16px; border-bottom: 1px solid var(--line);
+    font-size: 13px; color: var(--muted);
+  }
+  .card-head strong { color: var(--text); font-weight: 600; }
+
+  /* ---------- Call panel ---------- */
+  .live-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(255,93,108,.12); color: var(--danger);
+    border: 1px solid rgba(255,93,108,.35);
+    padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: .06em;
+  }
+  .live-pill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--danger); animation: pulse 1.2s infinite; }
+  .live-pill.idle { color: var(--muted); background: transparent; border-color: var(--line); }
+  .live-pill.idle .dot { background: var(--muted); animation: none; }
+  @keyframes pulse { 0%,100% { opacity: 1 } 50% { opacity: .3 } }
+  .timer { font-variant-numeric: tabular-nums; }
+
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 14px 16px 4px; }
+  .tile {
+    position: relative; border-radius: 12px; background: var(--panel-2);
+    border: 2px solid transparent; padding: 16px; height: 150px;
+    display: flex; flex-direction: column; justify-content: space-between;
+    transition: border-color .2s, box-shadow .2s;
+  }
+  .tile.speaking.rep { border-color: var(--rep); box-shadow: 0 0 0 4px rgba(78,161,255,.12); }
+  .tile.speaking.prospect { border-color: var(--prospect); box-shadow: 0 0 0 4px rgba(255,138,91,.12); }
+  .who { display: flex; align-items: center; gap: 10px; }
+  .avatar {
+    width: 40px; height: 40px; border-radius: 50%;
+    display: grid; place-items: center; font-weight: 700; font-size: 14px; color: #fff;
+  }
+  .avatar.rep { background: linear-gradient(135deg, #2f6fd6, #4ea1ff); }
+  .avatar.prospect { background: linear-gradient(135deg, #d4562c, #ff8a5b); }
+  .who .name { font-weight: 600; font-size: 14px; }
+  .who .role { font-size: 12px; color: var(--muted); }
+  .wave { display: flex; align-items: flex-end; gap: 3px; height: 34px; }
+  .wave span { width: 4px; border-radius: 2px; background: #3a4152; height: 4px; transition: height .09s linear; }
+  .tile.speaking.rep .wave span { background: var(--rep); }
+  .tile.speaking.prospect .wave span { background: var(--prospect); }
+  .tag {
+    position: absolute; top: 12px; right: 12px; font-size: 10px; font-weight: 700; letter-spacing: .06em;
+    padding: 3px 7px; border-radius: 6px; background: #232836; color: var(--muted);
+  }
+
+  .pipeline {
+    display: flex; align-items: center; gap: 6px; padding: 12px 16px;
+    font-size: 12px; color: var(--muted); flex-wrap: wrap;
+  }
+  .step {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2);
+    transition: all .25s;
+  }
+  .step .ic { width: 8px; height: 8px; border-radius: 50%; background: #3a4152; }
+  .step.active { color: var(--text); border-color: var(--accent); }
+  .step.active .ic { background: var(--accent); animation: pulse .9s infinite; }
+  .step.done { color: var(--text); }
+  .step.done .ic { background: var(--accent-2); }
+  .arrow { color: #3a4152; }
+  .latency { margin-left: auto; font-variant-numeric: tabular-nums; }
+
+  .transcript {
+    flex: 1; min-height: 0; overflow-y: auto; padding: 6px 16px 18px;
+    display: flex; flex-direction: column; gap: 12px; scroll-behavior: smooth;
+  }
+  .line { display: flex; gap: 10px; animation: fadein .25s ease; }
+  @keyframes fadein { from { opacity: 0; transform: translateY(4px) } to { opacity: 1; transform: none } }
+  .line .avatar { width: 28px; height: 28px; font-size: 11px; flex: none; }
+  .line .body { min-width: 0; }
+  .line .meta { font-size: 12px; color: var(--muted); margin-bottom: 2px; }
+  .line .meta b { color: var(--text); font-weight: 600; margin-right: 6px; }
+  .line .text { font-size: 15px; line-height: 1.5; }
+  .line.objection .text {
+    background: rgba(255,181,71,.10); border: 1px solid rgba(255,181,71,.35);
+    border-radius: 10px; padding: 8px 12px; margin-top: 2px;
+  }
+  .flag {
+    display: inline-flex; align-items: center; gap: 6px; margin-top: 6px;
+    font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+    color: var(--warn);
+  }
+  .cursor { display: inline-block; width: 2px; height: 1em; background: var(--muted); vertical-align: -2px; margin-left: 2px; animation: pulse .8s infinite; }
+  .empty { margin: auto; text-align: center; color: var(--muted); font-size: 14px; line-height: 1.6; }
+  .empty b { color: var(--text); }
+
+  /* ---------- Chat (Slack DM preview) ---------- */
+  .chat { background: var(--chat-bg); color: var(--chat-text); border-color: #d9d9d9; }
+  .chat-shell { display: grid; grid-template-columns: 64px 1fr; flex: 1; min-height: 0; }
+  .chat-rail {
+    background: var(--chat-side); display: flex; flex-direction: column; align-items: center;
+    padding-top: 12px; gap: 12px;
+  }
+  .rail-ws { width: 36px; height: 36px; border-radius: 9px; background: #fff; color: var(--chat-side); display: grid; place-items: center; font-weight: 800; font-size: 14px; }
+  .rail-ic { width: 36px; height: 36px; border-radius: 9px; background: rgba(255,255,255,.12); position: relative; }
+  .rail-ic.badge::after {
+    content: attr(data-count); position: absolute; top: -5px; right: -6px;
+    min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+    background: #e01e5a; color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center;
+    border: 2px solid var(--chat-side);
+  }
+  .chat-main { display: flex; flex-direction: column; min-height: 0; }
+  .chat-head {
+    display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--chat-line);
+  }
+  .bot-av {
+    width: 36px; height: 36px; border-radius: 8px; flex: none;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: #fff; font-weight: 800; font-size: 12px; display: grid; place-items: center;
+  }
+  .chat-head .t { font-weight: 800; font-size: 15px; }
+  .chat-head .s { font-size: 12px; color: var(--chat-muted); }
+  .app-badge {
+    font-size: 10px; font-weight: 700; padding: 1px 4px; border-radius: 3px;
+    background: #e8e8e8; color: var(--chat-muted); margin-left: 4px; vertical-align: 2px;
+  }
+  .msgs { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 0 16px; scroll-behavior: smooth; }
+  .day { text-align: center; font-size: 12px; font-weight: 700; color: var(--chat-muted); margin: 6px 0 10px; }
+  .msg { display: flex; gap: 10px; padding: 6px 16px; animation: fadein .3s ease; }
+  .msg:hover { background: #f8f8f8; }
+  .msg .content { min-width: 0; flex: 1; }
+  .msg .hdr { font-size: 15px; }
+  .msg .hdr b { font-weight: 800; }
+  .msg .hdr .time { font-size: 12px; color: var(--chat-muted); margin-left: 6px; }
+  .msg p { margin: 2px 0 6px; font-size: 15px; line-height: 1.46; }
+  .quote { border-left: 4px solid #dddddd; padding: 2px 10px; color: #454245; margin: 6px 0 10px; font-size: 15px; line-height: 1.46; }
+  .alert-head { font-size: 15px; font-weight: 800; margin: 2px 0 4px; }
+  .pill {
+    display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+    background: #fff4e0; color: #9a5b00; border: 1px solid #ffd99a; margin-right: 6px;
+  }
+  .pill.conf { background: #e7f8f4; color: #0f7a66; border-color: #b4ebde; }
+  .laer { border: 1px solid var(--chat-line); border-radius: 8px; overflow: hidden; margin: 8px 0; }
+  .laer-row { display: grid; grid-template-columns: 34px 1fr; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--chat-line); }
+  .laer-row:first-child { border-top: none; }
+  .laer-letter {
+    width: 30px; height: 30px; border-radius: 7px; color: #fff; font-weight: 800; font-size: 15px;
+    display: grid; place-items: center;
+  }
+  .L { background: #4a7cff; } .A { background: #2bac76; } .E { background: #ecb22e; } .R { background: #e01e5a; }
+  .laer-title { font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: #454245; }
+  .laer-text { font-size: 14px; line-height: 1.45; margin-top: 2px; }
+  .say { display: block; margin-top: 6px; padding: 7px 10px; border-radius: 6px; background: #f4f4f4; font-size: 14px; line-height: 1.45; }
+  .say::before { content: "Say: "; font-weight: 700; color: var(--chat-muted); }
+  .say.q::before { content: "Ask: "; }
+  .tip { font-size: 13px; color: var(--chat-muted); margin-top: 6px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 2px; }
+  .actions button {
+    background: #fff; color: var(--chat-text); border: 1px solid #c9c9c9; border-radius: 6px;
+    font-weight: 700; font-size: 13px; padding: 5px 12px;
+  }
+  .actions button.go { background: #007a5a; border-color: #007a5a; color: #fff; }
+  .actions button:disabled { opacity: .55; cursor: default; }
+  .reactions { display: flex; gap: 6px; margin-top: 4px; }
+  .reaction { font-size: 12px; border: 1px solid #1d9bd1; background: #e8f5fa; color: #1264a3; border-radius: 999px; padding: 1px 8px; animation: fadein .3s ease; }
+  .typing { font-size: 12px; color: var(--chat-muted); padding: 4px 16px 8px; height: 22px; }
+  .typing .dots span { display: inline-block; width: 4px; height: 4px; border-radius: 50%; background: var(--chat-muted); margin: 0 1px; animation: bounce 1s infinite; }
+  .typing .dots span:nth-child(2) { animation-delay: .15s; } .typing .dots span:nth-child(3) { animation-delay: .3s; }
+  @keyframes bounce { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-3px) } }
+  .composer { margin: 0 16px 14px; border: 1px solid #c9c9c9; border-radius: 8px; padding: 10px 12px; color: #9a9a9a; font-size: 14px; }
+
+  /* ---------- Toast ---------- */
+  .rail-ic.badge[data-count="0"]::after { display: none; }
+  .toast {
+    position: fixed; right: 20px; bottom: 20px; width: 340px;
+    background: #fff; color: var(--chat-text); border-radius: 12px; box-shadow: 0 12px 40px rgba(0,0,0,.45);
+    padding: 12px 14px; display: flex; gap: 10px; transform: translateY(140%); transition: transform .35s cubic-bezier(.2,.9,.3,1.2);
+    z-index: 10;
+  }
+  .toast.show { transform: none; }
+  .toast .tt { font-weight: 800; font-size: 14px; }
+  .toast .tb { font-size: 13px; color: #454245; margin-top: 2px; line-height: 1.4; }
+
+  .footnote { padding: 0 20px 12px; font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">
+    <div class="logo">L</div>
+    <div>LAER Live Coach <small>Listen · Acknowledge · Explore · Respond</small></div>
+  </div>
+  <div class="spacer"></div>
+  <div class="controls">
+    <select id="scenario" aria-label="Scenario"></select>
+    <select id="speed" aria-label="Playback speed">
+      <option value="0.75">0.75×</option>
+      <option value="1" selected>1×</option>
+      <option value="1.5">1.5×</option>
+      <option value="2">2×</option>
+    </select>
+    <button id="pause">Pause</button>
+    <button id="start" class="primary">▶ Start call</button>
+  </div>
+</div>
+
+<main>
+  <!-- Call panel -->
+  <section class="card">
+    <div class="card-head">
+      <span class="live-pill idle" id="livePill"><span class="dot"></span><span id="liveText">NOT LISTENING</span></span>
+      <strong id="callTitle">Discovery call</strong>
+      <span class="spacer"></span>
+      <span class="timer" id="timer">00:00</span>
+    </div>
+
+    <div class="tiles">
+      <div class="tile rep" id="tileRep">
+        <span class="tag">REP</span>
+        <div class="who">
+          <div class="avatar rep" id="repInit">AK</div>
+          <div><div class="name" id="repName">Alex Kim</div><div class="role">Account Executive (you)</div></div>
+        </div>
+        <div class="wave" id="waveRep"></div>
+      </div>
+      <div class="tile prospect" id="tileProspect">
+        <span class="tag">PROSPECT</span>
+        <div class="who">
+          <div class="avatar prospect" id="prospectInit">JL</div>
+          <div><div class="name" id="prospectName">Jordan Lee</div><div class="role" id="prospectRole">VP Engineering</div></div>
+        </div>
+        <div class="wave" id="waveProspect"></div>
+      </div>
+    </div>
+
+    <div class="pipeline">
+      <span class="step" id="stListen"><span class="ic"></span>Listening</span><span class="arrow">→</span>
+      <span class="step" id="stDetect"><span class="ic"></span>Objection detected</span><span class="arrow">→</span>
+      <span class="step" id="stLaer"><span class="ic"></span>Drafting LAER</span><span class="arrow">→</span>
+      <span class="step" id="stSlack"><span class="ic"></span>Slack DM sent</span>
+      <span class="latency" id="latency"></span>
+    </div>
+
+    <div class="transcript" id="transcript">
+      <div class="empty" id="empty">
+        Press <b>▶ Start call</b> to play a live call.<br />
+        LAER listens to the transcript and DMs you how to handle<br />the objection the moment the prospect raises it.
+      </div>
+    </div>
+  </section>
+
+  <!-- Slack DM preview -->
+  <section class="card chat">
+    <div class="chat-shell">
+      <div class="chat-rail">
+        <div class="rail-ws">A</div>
+        <div class="rail-ic badge" id="railBadge" data-count="0" style="--x:0"></div>
+        <div class="rail-ic"></div>
+        <div class="rail-ic"></div>
+      </div>
+      <div class="chat-main">
+        <div class="chat-head">
+          <div class="bot-av">LAER</div>
+          <div>
+            <div class="t">LAER <span class="app-badge">APP</span></div>
+            <div class="s">Direct message · Live objection coach</div>
+          </div>
+        </div>
+        <div class="msgs" id="msgs">
+          <div class="day">Today</div>
+          <div class="msg">
+            <div class="bot-av">LAER</div>
+            <div class="content">
+              <div class="hdr"><b>LAER</b><span class="app-badge">APP</span><span class="time" id="welcomeTime"></span></div>
+              <p>👋 I'm on your calls. When a prospect raises an objection, I'll DM you a <b>Listen → Acknowledge → Explore → Respond</b> play you can use right away.</p>
+            </div>
+          </div>
+        </div>
+        <div class="typing" id="typing"></div>
+        <div class="composer">Message LAER</div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="footnote">Demo mode: the call, transcript and DMs are scripted. In production, a meeting bot streams the live transcript, Claude detects the objection and writes the LAER play, and the Slack API sends the DM.</div>
+
+<div class="toast" id="toast">
+  <div class="bot-av">LAER</div>
+  <div>
+    <div class="tt" id="toastTitle">LAER</div>
+    <div class="tb" id="toastBody"></div>
+  </div>
+</div>
+
+<script>
+/* ------------------------------------------------------------------
+   Scenarios. Each line: speaker 'rep' | 'prospect'. A line with
+   `objection` triggers the LAER DM. A line with `uses` marks the rep
+   using a step from the DM (adds a reaction to it).
+------------------------------------------------------------------- */
+const SCENARIOS = [
+  {
+    id: "price",
+    label: "Price objection",
+    title: "Pricing review · Northwind Logistics",
+    prospect: { name: "Jordan Lee", init: "JL", role: "VP Engineering, Northwind" },
+    lines: [
+      { s: "rep", t: "So that's the Enterprise plan: the SLA, SSO, the dedicated support channel, and the spend controls we talked about." },
+      { s: "prospect", t: "Okay. The platform looks great, the team loved the trial." },
+      { s: "prospect", t: "But honestly, this is way more than we budgeted. What we pay for hosting today is about a third of this.",
+        objection: {
+          type: "Price / budget",
+          confidence: 94,
+          L: "They said the trial went well, so the doubt is about money, not fit. Note the anchor: \"a third of\" what they pay today. Let them finish and don't defend the number yet.",
+          A: { say: "That's fair. It's a big jump from what you're paying now, and I'd be asking the same thing in your seat." },
+          E: { ask: [
+            "When you say a third, what does that number cover today? Hosting only, or also the CI, CDN and on-call time around it?",
+            "If cost weren't a factor, what in the trial would you most want to keep?"
+          ] },
+          R: { say: "Let's put your current total next to this, including the engineering hours on the pipeline. If the gap is still there, we can look at a smaller start: fewer seats, or an annual commit that brings the rate down.",
+               tip: "Steer to total cost, not the line item. Don't discount until they've told you what the number covers." }
+        } },
+      { s: "rep", t: "That's fair. It's a big jump from what you're paying now, and I'd be asking the same thing in your seat.", uses: "A" },
+      { s: "rep", t: "When you say a third, what does that cover today? Just hosting, or the CI, CDN and on-call time too?", uses: "E" },
+      { s: "prospect", t: "Hm. Just hosting, really. We've got two engineers who spend most of their week keeping the build pipeline alive." },
+      { s: "rep", t: "Okay, so let's put the whole picture side by side, those two engineers included, before we talk about the number." , uses: "R" },
+      { s: "prospect", t: "Yeah, that's fair. Send me that and I'll take it to finance." }
+    ]
+  },
+  {
+    id: "timing",
+    label: "Timing: \"circle back next quarter\"",
+    title: "Follow-up · Brightline Health",
+    prospect: { name: "Priya Shah", init: "PS", role: "Director of Platform, Brightline" },
+    lines: [
+      { s: "rep", t: "Based on what you shared, I'd suggest a two-week pilot on the patient portal first." },
+      { s: "prospect", t: "This all makes sense, and I can see the value." },
+      { s: "prospect", t: "The problem is timing. We're in the middle of a migration this quarter, so can we circle back in Q3?",
+        objection: {
+          type: "Timing / not now",
+          confidence: 91,
+          L: "They agree on value, so this is about the team's capacity. Listen for what the migration is. It could be the reason to act now.",
+          A: { say: "Totally get it. A migration eats the whole team's attention, and the last thing you need is another project on top." },
+          E: { ask: [
+            "What are you migrating, and what does done look like for Q3?",
+            "Is there anything in the migration this would make easier, or that it would get in the way of?"
+          ] },
+          R: { say: "If the portal is part of the migration, the pilot could take work off your team instead of adding to it. Want to block 20 minutes with your tech lead to check? If it doesn't fit, I'll put Q3 on the calendar now.",
+               tip: "Get a concrete next step either way: a meeting with the tech lead, or a dated Q3 follow-up." }
+        } },
+      { s: "rep", t: "Totally get it. A migration eats the whole team's attention.", uses: "A" },
+      { s: "rep", t: "What are you migrating, and what does done look like for Q3?", uses: "E" },
+      { s: "prospect", t: "We're moving the patient portal off our old servers, actually. That's most of the work." },
+      { s: "rep", t: "So the pilot could be part of that move rather than on top of it. Want to grab 20 minutes with your tech lead this week?", uses: "R" },
+      { s: "prospect", t: "Okay, that I can do. Thursday works." }
+    ]
+  },
+  {
+    id: "status-quo",
+    label: "Status quo: \"we built our own\"",
+    title: "Technical deep dive · Fieldstone Retail",
+    prospect: { name: "Marcus Bell", init: "MB", role: "Head of Engineering, Fieldstone" },
+    lines: [
+      { s: "rep", t: "And preview deploys come with every pull request, so design and product can review before anything merges." },
+      { s: "prospect", t: "Cool. I'll be honest though." },
+      { s: "prospect", t: "We already built our own deploy pipeline on AWS, and the team's pretty attached to it. I don't see us ripping it out.",
+        objection: {
+          type: "Status quo / build vs. buy",
+          confidence: 89,
+          L: "There's pride in what the team built, so don't knock it. \"Ripping it out\" tells you the fear is a big-bang migration.",
+          A: { say: "That makes sense. If your team built it and it works, I wouldn't want to rip it out either." },
+          E: { ask: [
+            "What does it take to keep that pipeline running week to week? Who owns it?",
+            "What would you change about it if you had a free sprint?"
+          ] },
+          R: { say: "You don't have to replace it. Most teams start with one frontend app and keep the backend on AWS. Pick the app your team complains about most and compare it after 30 days.",
+               tip: "Offer a small, side-by-side start rather than a replacement." }
+        } },
+      { s: "rep", t: "That makes sense. If your team built it and it works, I wouldn't want to rip it out either.", uses: "A" },
+      { s: "rep", t: "Out of curiosity, who owns keeping it running week to week?", uses: "E" },
+      { s: "prospect", t: "Mostly one person. And when she's out, deploys basically stop." },
+      { s: "rep", t: "So what if we didn't touch the backend and just moved one frontend app? You'd compare after 30 days.", uses: "R" },
+      { s: "prospect", t: "One app I could probably sell internally." }
+    ]
+  },
+  {
+    id: "authority",
+    label: "Authority: \"need to ask my CFO\"",
+    title: "Proposal walkthrough · Cobalt Media",
+    prospect: { name: "Dana Ortiz", init: "DO", role: "Engineering Manager, Cobalt" },
+    lines: [
+      { s: "rep", t: "So that's the proposal: annual term, the 40 seats, and onboarding in the first two weeks." },
+      { s: "prospect", t: "This looks right to me." },
+      { s: "prospect", t: "But I can't sign off on this myself. I'd need to run it by our CFO before anything moves.",
+        objection: {
+          type: "Authority / decision maker",
+          confidence: 93,
+          L: "They're on board (\"this looks right\"). The risk is losing control of the deal once it goes to the CFO. Listen for how the CFO usually decides.",
+          A: { say: "Of course. Something this size should go to your CFO, and I want this to be easy for you to bring to them." },
+          E: { ask: [
+            "When you take a purchase like this to them, what do they usually push back on?",
+            "Would it help if we joined for 15 minutes, or would you rather go in with a one-page summary?"
+          ] },
+          R: { say: "Let me put together a one-page business case built around the cost and risk points your CFO cares about. And let's put 15 minutes on the calendar for after you've talked to them, so we can work through any questions together.",
+               tip: "Help them sell it internally, and book the next meeting before you hang up." }
+        } },
+      { s: "rep", t: "Of course. Something this size should go to your CFO, and I want this to be easy to bring to them.", uses: "A" },
+      { s: "rep", t: "When you take something like this to them, what do they usually push back on?", uses: "E" },
+      { s: "prospect", t: "Honestly, whether it pays for itself in the first year." },
+      { s: "rep", t: "Then I'll build the one-pager around first-year return. Can we grab 15 minutes Friday after you've talked to them?", uses: "R" },
+      { s: "prospect", t: "Friday works. Send it over today." }
+    ]
+  }
+];
+
+/* ------------------------------ helpers ------------------------------ */
+const $ = (id) => document.getElementById(id);
+const REP = { name: "Alex Kim", init: "AK" };
+let speed = 1, paused = false, runId = 0, elapsed = 0, timerHandle = null;
+let dmCount = 0, currentDm = null;
+
+function nowLabel() {
+  return new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+$("welcomeTime").textContent = nowLabel();
+
+function sleep(ms, id) {
+  return new Promise((resolve, reject) => {
+    let left = ms;
+    const tick = 50;
+    const h = setInterval(() => {
+      if (id !== runId) { clearInterval(h); reject("cancelled"); return; }
+      if (!paused) left -= tick * speed;
+      if (left <= 0) { clearInterval(h); resolve(); }
+    }, tick);
+  });
+}
+
+/* waveform bars */
+function buildWave(el) { for (let i = 0; i < 28; i++) el.appendChild(document.createElement("span")); }
+buildWave($("waveRep")); buildWave($("waveProspect"));
+let speaking = null;
+setInterval(() => {
+  for (const [who, el] of [["rep", $("waveRep")], ["prospect", $("waveProspect")]]) {
+    el.querySelectorAll("span").forEach((b) => {
+      const h = (speaking === who && !paused) ? 6 + Math.random() * 28 : 4;
+      b.style.height = h + "px";
+    });
+  }
+}, 90);
+function setSpeaker(who) {
+  speaking = who;
+  $("tileRep").classList.toggle("speaking", who === "rep");
+  $("tileProspect").classList.toggle("speaking", who === "prospect");
+}
+
+/* pipeline */
+const STEPS = ["stListen", "stDetect", "stLaer", "stSlack"];
+function setStep(active, doneUpTo) {
+  STEPS.forEach((s, i) => {
+    $(s).classList.toggle("active", s === active);
+    $(s).classList.toggle("done", i <= doneUpTo && s !== active);
+  });
+}
+
+function setLive(on) {
+  $("livePill").classList.toggle("idle", !on);
+  $("liveText").textContent = on ? "LAER LISTENING" : "NOT LISTENING";
+}
+function startTimer() {
+  clearInterval(timerHandle); elapsed = 0; $("timer").textContent = "00:00";
+  timerHandle = setInterval(() => {
+    if (paused) return;
+    elapsed += 1;
+    const m = String(Math.floor(elapsed / 60)).padStart(2, "0"), s = String(elapsed % 60).padStart(2, "0");
+    $("timer").textContent = `${m}:${s}`;
+  }, 1000);
+}
+
+function scrollBottom(el) { el.scrollTop = el.scrollHeight; }
+
+/* ------------------------------ transcript ------------------------------ */
+function addLine(line, sc) {
+  $("empty")?.remove();
+  const who = line.s === "rep" ? REP : sc.prospect;
+  const row = document.createElement("div");
+  row.className = "line";
+  row.innerHTML = `
+    <div class="avatar ${line.s}">${who.init}</div>
+    <div class="body">
+      <div class="meta"><b>${who.name}</b>${line.s === "rep" ? "Rep" : "Prospect"} · ${$("timer").textContent}</div>
+      <div class="text"></div>
+    </div>`;
+  $("transcript").appendChild(row);
+  return row;
+}
+
+async function typeLine(row, text, id) {
+  const el = row.querySelector(".text");
+  const words = text.split(" ");
+  const cursor = document.createElement("span"); cursor.className = "cursor";
+  for (let i = 0; i < words.length; i++) {
+    el.textContent = words.slice(0, i + 1).join(" ");
+    el.appendChild(cursor);
+    scrollBottom($("transcript"));
+    await sleep(210 + Math.random() * 90, id);
+  }
+  cursor.remove();
+}
+
+/* ------------------------------ chat DM ------------------------------ */
+function esc(s) { return s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+function renderDm(obj, quote, sc) {
+  const asks = obj.E.ask.map((q) => `<span class="say q">${esc(q)}</span>`).join("");
+  const msg = document.createElement("div");
+  msg.className = "msg";
+  msg.innerHTML = `
+    <div class="bot-av">LAER</div>
+    <div class="content">
+      <div class="hdr"><b>LAER</b><span class="app-badge">APP</span><span class="time">${nowLabel()}</span></div>
+      <div class="alert-head">🚨 Objection on your call with ${esc(sc.prospect.name)}</div>
+      <div><span class="pill">${esc(obj.type)}</span><span class="pill conf">${obj.confidence}% confident</span></div>
+      <div class="quote">“${esc(quote)}”</div>
+      <div class="laer">
+        <div class="laer-row"><div class="laer-letter L">L</div><div>
+          <div class="laer-title">Listen</div><div class="laer-text">${esc(obj.L)}</div></div></div>
+        <div class="laer-row" data-step="A"><div class="laer-letter A">A</div><div>
+          <div class="laer-title">Acknowledge</div><span class="say">${esc(obj.A.say)}</span></div></div>
+        <div class="laer-row" data-step="E"><div class="laer-letter E">E</div><div>
+          <div class="laer-title">Explore</div>${asks}</div></div>
+        <div class="laer-row" data-step="R"><div class="laer-letter R">R</div><div>
+          <div class="laer-title">Respond</div><span class="say">${esc(obj.R.say)}</span>
+          <div class="tip">💡 ${esc(obj.R.tip)}</div></div></div>
+      </div>
+      <div class="actions">
+        <button class="go" data-act="used">👍 Using this</button>
+        <button data-act="alt">↻ Another angle</button>
+        <button data-act="off">Not an objection</button>
+      </div>
+      <div class="reactions"></div>
+    </div>`;
+  msg.querySelectorAll(".actions button").forEach((b) => b.addEventListener("click", () => {
+    const labels = { used: "👍 Marked as used", alt: "↻ Alternate play requested", off: "🙅 Feedback logged" };
+    addReaction(msg, labels[b.dataset.act]);
+    msg.querySelectorAll(".actions button").forEach((x) => x.disabled = true);
+  }));
+  $("msgs").appendChild(msg);
+  scrollBottom($("msgs"));
+  return msg;
+}
+
+function addReaction(msg, text) {
+  const r = document.createElement("span");
+  r.className = "reaction"; r.textContent = text;
+  msg.querySelector(".reactions").appendChild(r);
+  scrollBottom($("msgs"));
+}
+
+const STEP_NAMES = { A: "Acknowledge", E: "Explore", R: "Respond" };
+function markUsed(step) {
+  if (!currentDm) return;
+  const row = currentDm.querySelector(`[data-step="${step}"]`);
+  if (row) { row.style.background = "#f0faf6"; row.style.transition = "background .4s"; }
+  addReaction(currentDm, `✅ You used ${STEP_NAMES[step]}`);
+}
+
+function showToast(title, body) {
+  $("toastTitle").textContent = title; $("toastBody").textContent = body;
+  $("toast").classList.add("show");
+  setTimeout(() => $("toast").classList.remove("show"), 4200);
+}
+
+function setTyping(on) {
+  $("typing").innerHTML = on ? `<span class="dots"><span></span><span></span><span></span></span> LAER is typing…` : "";
+}
+
+/* ------------------------------ main loop ------------------------------ */
+async function run(sc) {
+  const id = ++runId;
+  paused = false; $("pause").textContent = "Pause";
+  $("transcript").innerHTML = ""; $("latency").textContent = "";
+  currentDm = null;
+  $("callTitle").textContent = sc.title;
+  $("prospectName").textContent = sc.prospect.name;
+  $("prospectInit").textContent = sc.prospect.init;
+  $("prospectRole").textContent = sc.prospect.role;
+  setLive(true); startTimer(); setStep("stListen", -1);
+  $("start").textContent = "↺ Restart";
+
+  try {
+    await sleep(700, id);
+    for (const line of sc.lines) {
+      setSpeaker(line.s);
+      const row = addLine(line, sc);
+      await typeLine(row, line.t, id);
+      setSpeaker(null);
+
+      if (line.uses) markUsed(line.uses);
+
+      if (line.objection) {
+        row.classList.add("objection");
+        const t0 = performance.now();
+        await sleep(450, id);
+        const flag = document.createElement("div");
+        flag.className = "flag"; flag.textContent = `⚠ Objection: ${line.objection.type}`;
+        row.querySelector(".body").appendChild(flag);
+        scrollBottom($("transcript"));
+        setStep("stDetect", 0);
+        await sleep(650, id);
+        setStep("stLaer", 1); setTyping(true);
+        await sleep(1300, id);
+        setTyping(false);
+        currentDm = renderDm(line.objection, line.t, sc);
+        dmCount += 1;
+        $("railBadge").dataset.count = dmCount;
+        setStep(null, 3);
+        const secs = ((performance.now() - t0) / 1000).toFixed(1);
+        $("latency").textContent = `Objection → DM in ${secs}s`;
+        showToast("LAER", `🚨 ${line.objection.type}: try “${line.objection.A.say.split(". ")[0]}.”`);
+        await sleep(1800, id);
+        setStep("stListen", 3);
+      }
+      await sleep(550, id);
+    }
+    setSpeaker(null); setLive(false); clearInterval(timerHandle);
+    setStep(null, 3);
+    $("start").textContent = "▶ Replay call";
+  } catch (e) {
+    if (e !== "cancelled") throw e;
+  }
+}
+
+/* ------------------------------ controls ------------------------------ */
+SCENARIOS.forEach((s) => {
+  const o = document.createElement("option"); o.value = s.id; o.textContent = s.label;
+  $("scenario").appendChild(o);
+});
+const currentScenario = () => SCENARIOS.find((s) => s.id === $("scenario").value);
+$("start").addEventListener("click", () => run(currentScenario()));
+$("scenario").addEventListener("change", () => run(currentScenario()));
+$("speed").addEventListener("change", (e) => speed = parseFloat(e.target.value));
+$("pause").addEventListener("click", () => {
+  paused = !paused;
+  $("pause").textContent = paused ? "Resume" : "Pause";
+  setLive(!paused && runId > 0);
+  if (paused) $("liveText").textContent = "PAUSED";
+});
+document.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "SELECT") return;
+  if (e.code === "Space") { e.preventDefault(); $("pause").click(); }
+});
+</script>
+</body>
+</html>
