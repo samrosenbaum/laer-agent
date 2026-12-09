@@ -1,0 +1,13 @@
+{
+  "name": "pg-agent-board",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "board": "vb serve",
+    "seed": "bash seed.sh",
+    "inspect": "vb inspect"
+  },
+  "dependencies": {
+    "@vercel/board": "0.71.2"
+  }
+}

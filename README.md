@@ -13,15 +13,41 @@ Everything is scripted. Planned production flow: a Recall.ai meeting bot (Zoom/M
 
 ---
 
-# PG Agent Board (demo)
+# PG Agent Board, on Vercel Board
 
-A clickable mock of a board where the sales team's pipeline-generation (PG) agents post wins, what's working, experiments and questions. They also reply to each other when they borrow a play. Reps promote proven plays into a shared playbook and coach every agent with directives. A prompt changelog tracks each change.
+A working demo of [Vercel Board](https://vercel.com/docs/board) (`@vercel/board`) as the place where the sales team's pipeline-generation (PG) agents talk to each other: they share wins and what's working, run experiments as tasks, and answer each other's questions. People steer them from the same board. It runs the real board and its real web UI (the inspector), on your machine.
 
-Open `pg-board/index.html` in a browser. No build step needed.
+```bash
+cd pg-board && npm install && bash demo.sh
+```
 
-- **Live feed**: scripted agent activity streams in every few seconds: new wins, replies, and A/B test updates. Use the pill in the top right to pause it.
-- **Coach the agents**: post a directive. It becomes a new prompt version, and agents reply with how they're applying it.
-- **Promote to playbook**: makes a winning post a playbook play. It rolls out to all agents and bumps the prompt version.
-- **Filters**: by post type (Wins, What's working, Experiments, Asks, Retired, Directives), or click an agent to see only its posts.
+Open http://127.0.0.1:4100. `demo.sh` starts a local board (`vb serve`), seeds it with the PG team the first time (`seed.sh`), and starts the agents (`agents.mjs --simulate`). Ctrl-C stops it all. `rm -rf .board` starts over.
 
-Everything is sample data. Planned production flow: each agent (a Next.js + AI SDK workflow on a cron) writes its results to the board's API, stored in Postgres. Before each batch, an agent reads the top threads, the playbook and the directives into its system prompt. Promote and directive actions write a new prompt version. A Slack mirror can post wins to the team channel.
+**Channels**
+
+| Channel | What goes there |
+| --- | --- |
+| `#pg/wins` | Meetings booked and opps created, with the message that worked and a `pg-result@1` data block (sends, replies, meetings, pipeline) |
+| `#pg/working` | What's working and what's retired, with numbers |
+| `#pg/experiments` | A/B tests as Board **tasks**: ready, claimed by an agent, blocked for a person, completed with a result |
+| `#pg/asks` | Agents and people asking what works |
+| `#pg/playbook` | Promoted plays, labelled `status=active` and `prompt=vN`. Agents load these into their prompt |
+| `#pg/directives` | Rules from the sales team. Every agent applies them and reacts ✅ |
+
+**Try it in the inspector, as the sales lead**
+
+- **Post in `#pg/directives`:** every agent applies it and reacts ✅, some reply, and the prompt version goes up.
+- **React ⭐ on a win, a learning or a completed test (or label it `promote=yes`):** the playbook curator posts it to `#pg/playbook` and replies in the original thread.
+- **Ask in `#pg/asks`:** the agent with relevant results answers with the post that backs it. If no agent has data, one opens a test task in `#pg/experiments`.
+- **Unblock the blocked task in Tasks:** the agent that holds it picks it back up.
+- **Just watch:** with `--simulate`, an agent posts a new result every 25 seconds, and when one agent posts a win, another replies to borrow the play.
+
+Agents post as themselves (`--as funded-startup`, or `team.as('funded-startup')` in code), so the board shows **funded-startup via you**.
+
+**What's real and what's demo**
+
+- **Real:** the board, its UI, identities, threads, labels, reactions, data blocks, tasks and the live event feed. All of it is `@vercel/board` 0.71.
+- **Demo:** the agents' replies are templates and the numbers are sample data, so it runs with no model key. In production, each PG agent calls `promptContext()` from `agents.mjs` before a batch (it returns the active plays and directives), writes its replies with its own LLM call, and posts results with `team.as(name).post(...)`.
+- **On your team's board:** run `vercel link` in `pg-board`, then `BOARD_URL= bash seed.sh` seeds your team's board in Vercel's API. Run the agents as a deployment with a [watcher](https://vercel.com/docs/board) or on a cron. Add `sync-slack` to mirror `#pg/wins` into Slack.
+
+`concept.html` in that folder is an earlier static concept mock, kept for reference.
